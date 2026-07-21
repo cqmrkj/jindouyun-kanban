@@ -1,23 +1,29 @@
-# 业务仓瘦 caller：PR 自动评审。部署到每个业务仓 .github/workflows/mimo-review.yml。
-# 保留「opened/ready_for_review/reopened，刻意不含 synchronize」的成本控制——push 不重评，靠 @review 手动复评。
-name: mimo Auto Review
+# 业务仓唯一的评审文件：哑转发 caller。部署为 .github/workflows/mimo-review.yml（并删除旧 mimo-tag.yml）。
+#
+# 设计目标：这个文件部署后【不再需要修改】。它只做两件事——向 GitHub 注册事件订阅（这是
+# GitHub 的硬约束，事件订阅必须写在每个仓自己的文件里）、把事件无条件转发给中央 reusable。
+# 所有会变的逻辑都不在这里：
+#   - 触发过滤（draft/Bot 跳过、@review 触发词、synchronize 是否评审）→ 中央 reusable 的 job 级 if
+#     （不满足时 job 被控制面直接跳过，不分配 runner，零计算成本，只留一条 skipped 记录）
+#   - PR number / head sha 解析、gate_mode 指派、并发去重 → 中央 reusable
+#   - 密钥：secrets: inherit 继承 org secret，将来轮换/改名只动组织层
+#   - 评审引擎、门禁、自动批准政策 → 中央 v1（移 tag 即全组织生效）
+# 唯一仍需动业务仓的情形：要订阅【新的事件类型】。为此已预订阅 synchronize（当前中央忽略，
+# 将来想开「push 自动复评」只改中央）。
+# 注意：issue_comment 类事件只运行默认分支上的 workflow（GitHub 限制）。
+name: mimo Review
 
 on:
   pull_request:
-    types: [opened, ready_for_review, reopened]
-
-concurrency:
-  group: mimo-review-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+    types: [opened, ready_for_review, reopened, synchronize]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
 
 jobs:
   review:
-    if: github.event.pull_request.draft == false && github.event.pull_request.user.type != 'Bot'
     uses: cqmrkj/.github/.github/workflows/mimo-review-reusable.yml@v1
-    with:
-      target_repo: ${{ github.repository }}
-      pr_number: ${{ github.event.pull_request.number }}
-      head_sha: ${{ github.event.pull_request.head.sha }}
-      gate_mode: auto
-    secrets:
-      MIMO_TOKEN_PLAN_KEY: ${{ secrets.MIMO_TOKEN_PLAN_KEY }}
+    secrets: inherit
