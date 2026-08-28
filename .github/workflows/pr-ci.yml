@@ -1,0 +1,16 @@
+name: PR CI
+
+on:
+  pull_request:
+    types: [opened, ready_for_review, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-ci-${{ github.repository }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: cqmrkj/.github/.github/workflows/pr-ci-reusable.yml@v1
